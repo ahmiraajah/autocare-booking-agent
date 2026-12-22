@@ -1,7 +1,7 @@
 """Offline tests: the rules, the agent loop with a scripted Claude, alerts and the web API."""
 
 import threading
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from types import SimpleNamespace as NS
 
 import anthropic
@@ -9,7 +9,7 @@ import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
-from autocare import alerts, api, booking, config, db, guardrails, tools
+from autocare import alerts, api, booking, config, db, guardrails, tools, traces
 from autocare.agent import BookingAgent
 from autocare.booking import BookingError
 
@@ -307,3 +307,74 @@ def test_web_chat_and_team_page(path, conn, monkeypatch):
     monkeypatch.setenv("TEAM_PASSWORD", "s3cret")
     assert away.get("/api/team").status_code == 401
     assert away.get("/api/team", auth=("team", "s3cret")).status_code == 200
+
+
+# --- saved conversations ---------------------------------------------------
+
+def kinds(chat):
+    return [(e["turn"], e["kind"], e["name"]) for e in chat["events"]]
+
+
+def test_conversation_and_trace_are_saved(conn):
+    agent = make_agent(conn, say("How will you get here?"), REGISTER, BOOK, say("You're booked!"))
+    agent.respond("oil change")
+    agent.respond("shuttle, I'm Ana, tomorrow at 9")
+    chat = traces.get_conversation(conn, 1)
+    assert kinds(chat) == [
+        (1, "customer_message", ""), (1, "claude_call", ""), (1, "agent_reply", ""),
+        (2, "customer_message", ""), (2, "claude_call", ""), (2, "tool_call", "register_customer"),
+        (2, "claude_call", ""), (2, "tool_call", "book_appointment"), (2, "claude_call", ""), (2, "agent_reply", "")]
+    assert chat["customer"] == "Ana Ruiz" and chat["outcomes"] == ["booked"] and chat["messages"] == 2
+    code = chat["events"][7]["data"]["result"]["appointment"]["code"]
+    for words in (code.lower(), "SHUTTLE", "ana@example"):
+        assert len(traces.list_conversations(conn, words)) == 1
+    assert traces.list_conversations(conn, "%") == []
+    week = traces.stats(conn, NOW - timedelta(days=7))
+    assert week["conversations"] == 1 and week["booked"] == 1 and week["typical_reply_ms"] is not None
+
+
+def test_trace_shows_errors_and_checks_but_no_card(conn):
+    agent = make_agent(conn, say("You're booked."), say("Which time?"), OFFLINE)
+    agent.respond("card 4111 1111 1111 1111, 9 am")
+    with pytest.raises(anthropic.APIConnectionError):
+        agent.respond("hello?")
+    chat = traces.get_conversation(conn, 1)
+    assert "4111" not in str(chat) and chat["checks"] == 2 and chat["errors"] == 1
+    assert chat["events"][-1]["name"] == "APIConnectionError"
+
+
+def test_cost_estimate(conn):
+    usage = NS(input_tokens=1000, output_tokens=1000, cache_read_input_tokens=1000, cache_creation_input_tokens=None)
+    agent = make_agent(conn, NS(**vars(say("Hi")), model="claude-opus-5-6", usage=usage),
+                       NS(**vars(say("Hi")), model="something-else", usage=usage))
+    agent.respond("hi")
+    assert traces.get_conversation(conn, 1)["cost"] == pytest.approx(0.0242)
+    agent.respond("hi")
+    assert traces.get_conversation(conn, 1)["cost"] is None
+
+
+def test_old_chats_are_deleted_and_appointments_kept(conn):
+    make_agent(conn, REGISTER, BOOK, say("You're booked!")).respond("book")
+    conn.execute("UPDATE conversations SET last_at = '2026-01-01T09:00:00'")
+    make_agent(conn, say("Hi")).respond("hi")
+    assert [c["first_message"] for c in traces.list_conversations(conn)] == ["hi"]
+    assert conn.execute("SELECT count(*) FROM events").fetchone()[0] == 3
+    assert conn.execute("SELECT count(*) FROM appointments").fetchone()[0] == 1
+
+
+def test_a_trace_problem_never_breaks_the_chat(conn):
+    agent = make_agent(conn, say("Hello"), say("Still here"))
+    agent.respond("hi")
+    conn.execute("DROP TABLE events")
+    assert agent.respond("hi").reply == "Still here"
+
+
+def test_conversation_pages_are_team_only(path, conn):
+    make_agent(conn, say("Hello")).respond("hi")
+    app = api.create_app(db_path=path)
+    local, away = (TestClient(app, client=(ip, 5000)) for ip in ("127.0.0.1", "10.0.0.9"))
+    assert local.get("/api/team/conversations").json()[0]["first_message"] == "hi"
+    assert len(local.get("/api/team/conversations/1").json()["events"]) == 3
+    assert local.get("/api/team/conversations/99").status_code == 404
+    for url in ("/team", "/api/team", "/api/team/conversations", "/api/team/conversations/1"):
+        assert away.get(url).status_code == 403

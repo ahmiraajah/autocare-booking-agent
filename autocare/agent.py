@@ -6,6 +6,7 @@ Try it in the terminal:  python -m autocare.agent
 from __future__ import annotations
 
 import logging
+import time
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -13,6 +14,7 @@ import anthropic
 
 from . import config, db, guardrails, tools
 from .prompts import system_prompt
+from .traces import Tracer
 
 log = logging.getLogger("autocare.agent")
 
@@ -37,12 +39,18 @@ class Turn:
     tool_calls: list[ToolCall] = field(default_factory=list)
 
 
+def _since(started: float) -> int:
+    """Milliseconds since a time.perf_counter() reading."""
+    return round((time.perf_counter() - started) * 1000)
+
+
 class BookingAgent:
     def __init__(self, conn=None, shop=None, client=None, now=datetime.now, notify=None):
         self.shop = shop or config.load_shop()
         self.session = tools.Session(conn or db.connect(), self.shop, now)
         if notify:
             self.session.notify = notify
+        self.trace = Tracer(self.session.conn, now)
         self.client = client
         # Fixed for the whole chat: changing either one mid-chat breaks caching and thinking.
         self.system = system_prompt(self.shop, now())
@@ -57,17 +65,29 @@ class BookingAgent:
                 f"or call us at {self.shop.phone}.")
 
     def respond(self, text: str) -> Turn:
-        text = text.strip()
+        """Answer one customer message and save what happened."""
+        started = time.perf_counter()
+        text, had_card = guardrails.redact_cards(text.strip())
+        self.trace.start_turn(text)
+        if had_card:
+            self.trace.add("check", "Card number removed")
+        try:
+            turn = self._answer(text)
+        except Exception as e:
+            self.trace.add("error", type(e).__name__, is_error=True, message=str(e)[:1000])
+            raise
+        if had_card:
+            turn.reply = f"{guardrails.CARD_NOTICE}\n\n{turn.reply}"
+        self.trace.add("agent_reply", ms=_since(started), text=turn.reply)
+        return turn
+
+    def _answer(self, text: str) -> Turn:
         if len(text) > guardrails.MAX_CHARS:
             return Turn("That message is a bit long for me. Could you shorten it?")
         if self.messages >= guardrails.MAX_MESSAGES:
             return Turn(f"This chat has gotten long. Please start a new one, or call us at {self.shop.phone}.")
         self.messages += 1
-        text, had_card = guardrails.redact_cards(text)
-        turn = self._loop(text)
-        if had_card:
-            turn.reply = f"{guardrails.CARD_NOTICE}\n\n{turn.reply}"
-        return turn
+        return self._loop(text)
 
     def _loop(self, text: str) -> Turn:
         start = len(self.history)
@@ -76,14 +96,17 @@ class BookingAgent:
         corrected = False
 
         for _ in range(MAX_STEPS):
+            asked = time.perf_counter()
             try:
                 response = self._ask_claude()
-            except (anthropic.APIError, NotSignedIn):
+            except (anthropic.APIError, NotSignedIn) as e:
                 if any(not c.is_error and c.name in CHANGES for c in calls):
                     log.exception("Claude failed after an appointment was changed")
+                    self.trace.add("error", type(e).__name__, is_error=True, message=str(e)[:1000])
                     return self._give_up(start, calls)
                 self._give_up(start, calls)
                 raise
+            self.trace.claude_call(response, _since(asked))
 
             if response.stop_reason == "tool_use":
                 self.history.append({"role": "assistant", "content": response.content})
@@ -91,7 +114,10 @@ class BookingAgent:
                 for block in response.content:
                     if block.type != "tool_use":
                         continue
+                    ran = time.perf_counter()
                     result, is_error = tools.run_tool(self.session, block.name, block.input)
+                    self.trace.add("tool_call", block.name, _since(ran), is_error, input=block.input, result=result)
+                    self.trace.set_customer(self.session.customer_id)
                     log.info("tool %s%s", block.name, " (refused)" if is_error else "")
                     calls.append(ToolCall(block.name, result, is_error))
                     if not is_error and result.get("found") is not False:
@@ -108,6 +134,7 @@ class BookingAgent:
                 if not claim:
                     return Turn(reply or self.fallback_reply, calls)
                 log.warning("reply claimed '%s' without a tool call", claim)
+                self.trace.add("check", f"Reply held back: it said '{claim}', but nothing was saved", text=reply)
                 if corrected:
                     return Turn(guardrails.UNCONFIRMED_REPLY, calls)
                 corrected = True
@@ -115,6 +142,7 @@ class BookingAgent:
                 continue
 
             log.warning("Claude stopped with %s", response.stop_reason)
+            self.trace.add("error", "Claude stopped early", is_error=True, message=response.stop_reason)
             if response.stop_reason != "schema_enforcement_failed":  # that one is worth another try
                 break
         return self._give_up(start, calls)

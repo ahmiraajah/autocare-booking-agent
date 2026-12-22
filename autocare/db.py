@@ -1,4 +1,4 @@
-"""SQLite storage: customers, appointments and team alerts.
+"""SQLite storage: customers, appointments, team alerts and conversations.
 
 Times are the shop's local time, stored as text like 2027-01-05T09:30.
 """
@@ -46,6 +46,24 @@ CREATE TABLE IF NOT EXISTS alerts (
     attempts INTEGER NOT NULL DEFAULT 0,
     last_error TEXT
 );
+CREATE TABLE IF NOT EXISTS conversations (
+    id INTEGER PRIMARY KEY,
+    started_at TEXT NOT NULL,
+    last_at TEXT NOT NULL,
+    customer_id INTEGER REFERENCES customers(id)
+);
+CREATE TABLE IF NOT EXISTS events (   -- see traces.py
+    id INTEGER PRIMARY KEY,
+    conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    turn INTEGER NOT NULL,
+    at TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    name TEXT NOT NULL,
+    ms INTEGER,
+    is_error INTEGER NOT NULL,
+    data TEXT NOT NULL            -- JSON
+);
+CREATE INDEX IF NOT EXISTS events_conversation ON events (conversation_id);
 """
 
 

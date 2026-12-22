@@ -22,7 +22,7 @@ You can use an API key instead by setting `ANTHROPIC_API_KEY`.
 Then open:
 
 - http://localhost:8001 for the customer chat
-- http://localhost:8001/team for appointments and alerts
+- http://localhost:8001/team for your team dashboard
 
 Next time, only `source .venv/bin/activate` and `python -m autocare` are needed.
 Each chat message calls the Claude API, which bills your Console account.
@@ -37,6 +37,30 @@ Each chat message calls the Claude API, which bills your Console account.
 
 To reschedule or cancel, the customer gives the phone and email they booked with.
 
+## The team dashboard
+
+http://localhost:8001/team updates itself every 10 seconds and has four sections:
+
+- **Overview:** the last 7 days in numbers, and the next appointments.
+- **Conversations:** every chat, word for word. Search by name, phone, email, appointment
+  code or any words from the chat.
+- **Appointments:** everything coming up. Click a code to find its conversation.
+- **Alerts:** what the team was told, and whether the email went out.
+
+Inside a conversation, open **Event trace** under a message to see each step behind the
+reply and how long it took. Click a step for its details:
+
+| Step | What it means |
+|---|---|
+| Claude chose an action / wrote a reply | One call to Claude, with its tokens |
+| Checked open times, Booked appointment... | An action, with what was asked and what came back |
+| "(refused by the rules)" | The booking rules said no. Often normal, such as a time that's taken |
+| Safety check | A card number was removed, or a wrong "you're booked" reply was held back |
+| Error | Something failed, such as the connection to Claude |
+
+Chats are saved in `data/autocare.db` on this computer and deleted after 90 days. Change
+that with `AUTOCARE_KEEP_CHATS_DAYS` in `.env`. Appointments are kept.
+
 ## Make it yours
 
 Edit `shop.json`: shop name, phone, hours, closed dates, services and how long they
@@ -47,7 +71,7 @@ Appointment times use the clock of the computer that runs the app.
 
 ## Turn on email alerts
 
-Until this is set up, alerts only appear on the team page.
+Until this is set up, alerts only appear on the team dashboard.
 
 1. Run `cp .env.example .env` and open `.env`.
 2. Fill in the `ALERT_EMAIL_TO` and `SMTP_` lines and remove the `#` in front of them.
@@ -68,9 +92,10 @@ page and is tried again after the next booking, up to 5 times.
 | `autocare/tools.py` | The six actions the agent can take |
 | `autocare/booking.py` | The rules: open times, capacity, book, reschedule, cancel |
 | `autocare/alerts.py` | Team emails |
+| `autocare/traces.py` | Saves conversations and event traces |
 | `autocare/guardrails.py` | Removes card numbers and blocks false "you're booked" replies |
 | `autocare/api.py`, `web/` | The web server and pages |
-| `data/autocare.db` | Customers, appointments and alerts (created on first run) |
+| `data/autocare.db` | Customers, appointments, alerts and conversations (created on first run) |
 
 Run the tests with `python -m pytest`. They're free and don't call Claude.
 To chat in the terminal instead, run `python -m autocare.agent`.
@@ -78,6 +103,7 @@ To start over with no appointments, stop the app and delete the `data` folder.
 
 ## Before real customers use it
 
+- Tell customers that chats are saved.
 - Set `TEAM_PASSWORD` in `.env`. Without it, the team page opens to anyone whose
   requests seem to come from the same computer, which includes most hosting proxies.
 - Host it with HTTPS and limit how many messages one visitor can send, because each one costs money.

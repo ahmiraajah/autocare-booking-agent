@@ -10,7 +10,7 @@ import threading
 import time
 import uuid
 from collections import OrderedDict
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import anthropic
@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, Field
 
-from . import alerts, booking, config, db
+from . import alerts, booking, config, db, traces
 from .agent import BookingAgent, NotSignedIn
 
 log = logging.getLogger("autocare.api")
@@ -117,12 +117,32 @@ def create_app(agent_factory=BookingAgent, db_path=None, now=datetime.now) -> Fa
                 "c.name, c.phone, c.email FROM appointments a JOIN customers c ON c.id = a.customer_id "
                 "WHERE a.status = 'booked' AND a.end_at >= ? ORDER BY a.start_at",
                 (booking.stamp(now()),)).fetchall()
+            week = traces.stats(conn, now() - timedelta(days=7))
             recent = conn.execute("SELECT * FROM alerts ORDER BY id DESC LIMIT 50").fetchall()
         finally:
             conn.close()
-        return {"email_ready": alerts.email_ready(),
+        return {"shop": shop.name, "week": week, "email_ready": alerts.email_ready(),
                 "appointments": [dict(a, when=booking.when_label(datetime.fromisoformat(a["start_at"]))) for a in appts],
                 "alerts": [dict(a) for a in recent]}
+
+    @app.get("/api/team/conversations", dependencies=[Depends(team_only)])
+    def conversations(search: str = ""):
+        conn = db.connect(db_path)
+        try:
+            return traces.list_conversations(conn, search)
+        finally:
+            conn.close()
+
+    @app.get("/api/team/conversations/{conversation_id}", dependencies=[Depends(team_only)])
+    def conversation(conversation_id: int):
+        conn = db.connect(db_path)
+        try:
+            found = traces.get_conversation(conn, conversation_id)
+        finally:
+            conn.close()
+        if found is None:
+            raise HTTPException(404, "No conversation with that number.")
+        return found
 
     return app
 

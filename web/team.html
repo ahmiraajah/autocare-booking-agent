@@ -3,37 +3,162 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Team: appointments and alerts</title>
+<title>Team dashboard</title>
 <style>
-  body { margin:0; font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; color:#1b2420; background:#eef0ed; }
-  main { max-width:1040px; margin:0 auto; padding:20px; } h1 { font-size:22px; } h2 { font-size:17px; margin-top:28px; }
-  .wrap { overflow-x:auto; background:#fff; border:1px solid #d9dfda; border-radius:10px; }
-  table { width:100%; border-collapse:collapse; font-size:15px; } th,td { text-align:left; vertical-align:top; padding:10px 14px; border-bottom:1px solid #d9dfda; }
-  tr:last-child td { border-bottom:0; } th { font-size:14px; color:#5d6963; }
-  .alert { background:#fff; border:1px solid #d9dfda; border-radius:10px; padding:12px 16px; margin-bottom:10px; }
-  .alert pre { font:inherit; margin:4px 0; white-space:pre-wrap; overflow-wrap:anywhere; } .meta { color:#5d6963; font-size:14px; } .bad { color:#a8321e; }
+  :root { --bg:#eef0ed; --panel:#fff; --ink:#1b2420; --muted:#5d6963; --brand:#17594a; --soft:#f1f4f1; --line:#d9dfda; --bad:#a8321e; --warn:#7a5200; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); background:var(--bg); }
+  button,input { font:inherit; color:inherit; } button { cursor:pointer; }
+  :focus-visible { outline:3px solid #d99a2b; outline-offset:1px; }
+  [hidden] { display:none !important; }
+  .top { background:var(--panel); border-bottom:1px solid var(--line); }
+  .top div,.page { max-width:1240px; margin:0 auto; padding:0 20px; }
+  h1 { font-size:20px; margin:0; padding-top:14px; } h2 { font-size:17px; margin:26px 0 10px; }
+  nav { display:flex; gap:22px; overflow-x:auto; }
+  nav a { padding:10px 0; color:var(--muted); text-decoration:none; border-bottom:3px solid transparent; white-space:nowrap; }
+  nav a[aria-current] { color:var(--ink); border-color:var(--brand); font-weight:600; }
+  .page { padding-top:4px; padding-bottom:30px; } .meta { color:var(--muted); font-size:14px; } .bad { color:var(--bad); }
+  .box { background:var(--panel); border:1px solid var(--line); border-radius:10px; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); }
+  .stats div { padding:14px 18px; } .stats b { display:block; font-size:26px; line-height:1.25; font-weight:600; }
+  .scroll { overflow-x:auto; } table { width:100%; border-collapse:collapse; font-size:15px; }
+  th,td { text-align:left; vertical-align:top; padding:10px 14px; border-bottom:1px solid var(--line); } tr:last-child td { border-bottom:0; } th { font-size:14px; color:var(--muted); }
+  .link { background:none; border:0; padding:0; color:var(--brand); text-decoration:underline; white-space:nowrap; }
+  .alert { padding:12px 16px; margin-bottom:10px; } .alert pre { font:inherit; margin:4px 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .chats { display:grid; grid-template-columns:330px minmax(0,1fr); gap:16px; margin-top:18px; align-items:start; }
+  #search { width:100%; padding:10px 12px; border:1px solid #9aa69f; border-radius:8px; margin-bottom:10px; background:var(--panel); }
+  #list { overflow:hidden; } .chat { display:block; width:100%; text-align:left; background:none; border:0; border-bottom:1px solid var(--line); padding:10px 14px; }
+  .chat:last-child { border-bottom:0; } .chat:hover { background:var(--soft); } .chat[aria-current] { background:#dfe9e4; }
+  .chat .row { display:flex; justify-content:space-between; gap:8px; } .cut { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tag { font-size:13px; border:1px solid currentColor; border-radius:5px; padding:0 7px; margin-right:5px; color:var(--brand); white-space:nowrap; } .tag.bad { color:var(--bad); } .tag.warn { color:var(--warn); }
+  #detail { padding:16px 20px; min-height:200px; } #detail h2 { margin:0; }
+  .turn { border-top:1px solid var(--line); margin-top:16px; padding-top:16px; display:flex; flex-direction:column; gap:10px; }
+  .msg { max-width:80%; padding:9px 13px; border-radius:12px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .cust { align-self:flex-end; background:var(--brand); color:#fff; } .bot { align-self:flex-start; background:var(--soft); }
+  .who { font-size:13px; color:var(--muted); } .who.right { align-self:flex-end; } .who + .msg { margin-top:-8px; }
+  .trace { border:1px solid var(--line); border-radius:8px; } .trace > summary { padding:7px 12px; font-size:14px; color:var(--muted); cursor:pointer; }
+  .step { border-top:1px solid var(--line); font-size:14px; } .step > summary, .step > .line { display:grid; grid-template-columns:minmax(0,1fr) 130px 62px; gap:10px; align-items:center; padding:7px 12px; list-style:none; }
+  .step > summary { cursor:pointer; } .step > summary::-webkit-details-marker { display:none; } .step > summary .name::before { content:"+ "; color:var(--muted); } .step[open] > summary .name::before { content:"\2013\00a0"; }
+  .track { height:8px; } .track i { display:block; height:8px; min-width:2px; border-radius:0 4px 4px 0; background:var(--brand); } .ms { text-align:right; font-variant-numeric:tabular-nums; color:var(--muted); }
+  .step pre { margin:0; padding:10px 12px; background:var(--soft); font:13px/1.5 ui-monospace,Menlo,monospace; white-space:pre-wrap; overflow-wrap:anywhere; max-height:340px; overflow:auto; }
+  @media (max-width:820px) { .chats { grid-template-columns:minmax(0,1fr); } #list { max-height:300px; overflow-y:auto; } .step > summary,.step > .line { grid-template-columns:minmax(0,1fr) 50px 58px; } .msg { max-width:92%; } }
 </style>
 </head>
-<body><main>
-  <h1>Appointments and alerts</h1><p class="meta" id="status">Loading...</p>
-  <h2>Upcoming appointments</h2><div class="wrap"><table><thead><tr><th>When</th><th>Service</th><th>Transportation</th><th>Customer</th><th>Code</th></tr></thead><tbody id="appts"></tbody></table></div>
-  <h2>Latest alerts</h2><div id="alerts"></div>
-</main>
+<body>
+<div class="top"><div><h1 id="shop">Team dashboard</h1>
+<nav aria-label="Sections"><a href="#overview">Overview</a><a href="#conversations">Conversations</a><a href="#appointments">Appointments</a><a href="#alerts">Alerts</a></nav></div></div>
+<div class="page">
+  <p class="meta bad" id="problem" role="alert" hidden></p>
+  <section id="s-overview"><h2>Last 7 days</h2><div class="box stats" id="stats"></div>
+    <p class="meta">Cost is an estimate from Claude's list prices. Your Claude Console shows the real bill.</p>
+    <h2>Next appointments</h2><div class="box scroll" id="next"></div></section>
+  <section id="s-conversations" hidden><div class="chats">
+    <div><input id="search" type="search" placeholder="Search name, phone, code or words" aria-label="Search conversations"><div class="box" id="list"></div></div>
+    <div class="box" id="detail"></div></div></section>
+  <section id="s-appointments" hidden><h2>Upcoming appointments</h2><div class="box scroll" id="appts"></div></section>
+  <section id="s-alerts" hidden><h2>Latest alerts</h2><p class="meta" id="email"></p><div id="alerts"></div></section>
+</div>
 <script>
+const $ = id => document.getElementById(id);
+// Everything is added with textContent, so customer text can never run as code.
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
-async function load() {
-  const status = document.getElementById("status");
-  try {
-    const r = await fetch("/api/team"); if (!r.ok) throw new Error((await r.json()).detail);
-    const d = await r.json();
-    status.textContent = "Updates every 15 seconds. " + (d.email_ready ? "Email alerts are on." : "Email alerts are not set up yet, so alerts appear only here.");
-    const rows = d.appointments.map(a => { const tr = el("tr");
-      tr.append(el("td", a.when), el("td", [a.service_name, a.vehicle, a.notes].filter(Boolean).join(" | ")), el("td", a.transport_name), el("td", [a.name, a.phone, a.email].join(", ")), el("td", a.code)); return tr; });
-    if (!rows.length) { const tr = el("tr"), td = el("td", "No upcoming appointments."); td.colSpan = 5; tr.append(td); rows.push(tr); }
-    document.getElementById("appts").replaceChildren(...rows);
-    document.getElementById("alerts").replaceChildren(...(d.alerts.length ? d.alerts.map(a => { const x = el("div", null, "alert");
-      x.append(el("strong", a.subject), el("pre", a.body), el("div", `${a.created_at.replace("T", " ")}. ` + (a.emailed_at ? "Emailed." : a.last_error ? `Email failed: ${a.last_error}` : "Not emailed."), a.last_error ? "meta bad" : "meta")); return x; }) : [el("p", "No alerts yet.")]));
-  } catch (e) { status.textContent = `Couldn't load: ${e.message}`; }
+const secs = ms => ms == null ? "" : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
+const money = c => c == null ? "Unknown" : c > 0 && c < 0.01 ? "Under $0.01" : `$${c.toFixed(2)}`;
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const when = s => new Date(s).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
+const TOOLS = {find_customer: "Looked up customer", register_customer: "Saved new customer", get_available_times: "Checked open times",
+  book_appointment: "Booked appointment", reschedule_appointment: "Moved appointment", cancel_appointment: "Cancelled appointment"};
+let shown = "", listed = "";
+
+async function get(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || "The server returned an error.");
+  return r.json();
 }
-load(); setInterval(load, 15000);
-</script></body></html>
+function table(rows) {
+  if (!rows.length) { const p = el("p", "No upcoming appointments.", "meta"); p.style.padding = "0 14px"; return p; }
+  const t = el("table"), head = el("tr"), body = el("tbody"), th = el("thead");
+  ["When", "Service", "Transportation", "Customer", "Code"].forEach(h => head.append(el("th", h)));
+  for (const a of rows) {
+    const tr = el("tr"), code = el("td"), b = el("button", a.code, "link");
+    b.title = "Find the conversation"; b.onclick = () => { $("search").value = a.code; location.hash = "conversations"; };
+    code.append(b);
+    tr.append(el("td", a.when), el("td", [a.service_name, a.vehicle, a.notes].filter(Boolean).join(", ")), el("td", a.transport_name), el("td", [a.name, a.phone, a.email].join(", ")), code);
+    body.append(tr);
+  }
+  th.append(head); t.append(th, body); return t;
+}
+async function loadTeam() {
+  const d = await get("/api/team"), w = d.week;
+  $("shop").textContent = `${d.shop} team`; document.title = `Team dashboard | ${d.shop}`;
+  $("stats").replaceChildren(...[["Conversations", w.conversations], ["Booked", w.booked], ["Rescheduled", w.rescheduled], ["Cancelled", w.cancelled],
+    ["With errors", w.with_errors], ["Typical reply time", secs(w.typical_reply_ms) || "None yet"], ["Claude cost", money(w.cost)]].map(([k, v]) => { const x = el("div", k, "meta"), b = el("b", v); b.style.color = "var(--ink)"; x.append(b); return x; }));
+  $("next").replaceChildren(table(d.appointments.slice(0, 5))); $("appts").replaceChildren(table(d.appointments));
+  $("email").textContent = d.email_ready ? "Email alerts are on." : "Email alerts are not set up yet, so alerts appear only here.";
+  $("alerts").replaceChildren(...(d.alerts.length ? d.alerts.map(a => { const x = el("div", null, "box alert");
+    x.append(el("strong", a.subject), el("pre", a.body), el("div", `${when(a.created_at)}. ` + (a.emailed_at ? "Emailed." : a.last_error ? `Email failed: ${a.last_error}` : "Not emailed."), a.last_error ? "meta bad" : "meta")); return x; }) : [el("p", "No alerts yet.")]));
+}
+function tags(c) {
+  const t = c.outcomes.map(o => el("span", o, "tag"));
+  if (c.errors) t.push(el("span", plural(c.errors, "error"), "tag bad"));
+  if (c.checks) t.push(el("span", plural(c.checks, "safety check"), "tag warn"));
+  return t;
+}
+async function loadChats(id) {
+  const q = $("search").value.trim(), chats = await get(`/api/team/conversations?search=${encodeURIComponent(q)}`);
+  if (q !== $("search").value.trim()) return;  // a newer search is on its way
+  if (!id && chats.length && innerWidth > 820) id = chats[0].id;
+  const key = JSON.stringify([chats, id]);
+  if (key !== listed) {
+    listed = key;
+    $("list").replaceChildren(...(chats.length ? chats.map(c => { const b = el("button", null, "chat"), row = el("div", null, "row"), t = el("div");
+      row.append(el("strong", c.customer || "Unknown customer", "cut"), el("span", when(c.last_at), "meta")); t.append(...tags(c));
+      b.append(row, el("div", c.first_message, "meta cut"), t); if (c.id === id) b.setAttribute("aria-current", "true");
+      b.onclick = () => { location.hash = `conversations/${c.id}`; }; return b; }) : [(() => { const p = el("p", q ? "No conversations match." : "No conversations yet. New chats appear here.", "meta"); p.style.padding = "0 14px"; return p; })()]));
+  }
+  if (!id) { shown = ""; $("detail").replaceChildren(el("p", chats.length ? "Pick a conversation to read it." : "Nothing to show yet.", "meta")); return; }
+  const c = await get(`/api/team/conversations/${id}`), sig = `${id}:${c.events.length}`;
+  if (sig !== shown) { shown = sig; showChat(c); }  // redraw only when something changed, so open steps stay open
+}
+function step(e, max) {
+  const d = e.data; let name, body = null;
+  if (e.kind === "claude_call") { name = d.stop_reason === "tool_use" ? "Claude chose an action" : d.stop_reason === "end_turn" ? "Claude wrote a reply" : `Claude stopped: ${d.stop_reason}`;
+    body = `Model: ${d.model}\nStop reason: ${d.stop_reason}\nNew input tokens: ${d.input_tokens}\nInput read from cache: ${d.cache_read_tokens}\nInput saved to cache: ${d.cache_write_tokens}\nOutput tokens: ${d.output_tokens}`; }
+  else if (e.kind === "tool_call") { name = (TOOLS[e.name] || e.name) + (e.is_error ? " (refused by the rules)" : d.result.found === false ? " (not found)" : "");
+    body = `Tool: ${e.name}\n\nThe agent asked for:\n${JSON.stringify(d.input, null, 2)}\n\nWhat came back:\n${JSON.stringify(d.result, null, 2)}`; }
+  else if (e.kind === "check") { name = `Safety check. ${e.name}`; body = d.text ? `The customer did not see this reply:\n${d.text}` : null; }
+  else { name = `Error: ${e.name}`; body = d.message || null; }
+  const box = el(body ? "details" : "div", null, "step"), line = el(body ? "summary" : "div", null, "line"), track = el("span", null, "track");
+  if (e.ms != null) { const bar = el("i"); bar.style.width = `${100 * e.ms / max}%`; track.append(bar); }
+  line.append(el("span", name, "name" + (e.is_error ? " bad" : "")), track, el("span", secs(e.ms), "ms"));
+  box.append(line); if (body) box.append(el("pre", body)); return box;
+}
+function showChat(c) {
+  const t = el("div"); t.append(...tags(c));
+  const parts = [el("h2", c.customer || "Unknown customer"), el("div", [c.phone, c.email].filter(Boolean).join(", "), "meta"),
+    el("div", `Conversation ${c.id}, started ${when(c.started_at)}. ${plural(c.messages, "message")}, ${plural(c.claude_calls, "Claude call")}, ${c.tokens.toLocaleString()} tokens, cost ${money(c.cost).toLowerCase()}.`, "meta"), t];
+  const turns = Map.groupBy ? [...Map.groupBy(c.events, e => e.turn).values()] : Object.values(c.events.reduce((m, e) => ((m[e.turn] ??= []).push(e), m), {}));
+  for (const events of turns) {
+    const box = el("div", null, "turn"), said = events.find(e => e.kind === "customer_message"), reply = events.find(e => e.kind === "agent_reply");
+    const steps = events.filter(e => e !== said && e !== reply), max = Math.max(1, ...steps.map(e => e.ms || 0));
+    if (said) box.append(el("div", `Customer, ${when(said.at)}`, "who right"), el("div", said.data.text, "msg cust"));
+    if (steps.length) { const d = el("details", null, "trace"); d.open = steps.some(e => e.is_error || e.kind === "check");
+      d.append(el("summary", `Event trace: ${plural(steps.length, "step")}${reply ? `, ${secs(reply.ms)} in total` : ""}`), ...steps.map(e => step(e, max))); box.append(d); }
+    if (reply) box.append(el("div", "Agent", "who"), el("div", reply.data.text.replace(/\*\*(.+?)\*\*/g, "$1"), "msg bot"));
+    else if (steps.some(e => e.kind === "error")) box.append(el("div", "The customer saw an error message instead of a reply.", "meta bad"));
+    else box.append(el("div", "Waiting for the agent's reply.", "meta"));
+    parts.push(box);
+  }
+  $("detail").replaceChildren(...parts);
+}
+async function refresh() {
+  const [tab, id] = (location.hash.slice(1) || "overview").split("/"), known = $(`s-${tab}`) ? tab : "overview";
+  document.querySelectorAll("section").forEach(s => { s.hidden = s.id !== `s-${known}`; });
+  document.querySelectorAll("nav a").forEach(a => a.hash === `#${known}` ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  try { await Promise.all([loadTeam(), known === "conversations" ? loadChats(Number(id) || null) : null]); $("problem").hidden = true; }
+  catch (e) { $("problem").textContent = `Couldn't load the latest data. ${e.message}`; $("problem").hidden = false; }
+}
+let typing; $("search").oninput = () => { clearTimeout(typing); typing = setTimeout(() => { if (location.hash === "#conversations") refresh(); else location.hash = "conversations"; }, 250); };
+addEventListener("hashchange", refresh); refresh(); setInterval(() => { if (!document.hidden) refresh(); }, 10000);
+</script>
+</body></html>
