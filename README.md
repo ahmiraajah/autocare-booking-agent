@@ -72,7 +72,7 @@ page and is tried again after the next booking, up to 5 times.
 | `autocare/api.py`, `web/` | The web server and pages |
 | `data/autocare.db` | Customers, appointments and alerts (created on first run) |
 
-Run the tests with `pytest`. They're free and don't call Claude.
+Run the tests with `python -m pytest`. They're free and don't call Claude.
 To chat in the terminal instead, run `python -m autocare.agent`.
 To start over with no appointments, stop the app and delete the `data` folder.
 
