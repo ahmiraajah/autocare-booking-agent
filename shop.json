@@ -1,0 +1,58 @@
+{
+  "name": "AutoCare Service Center",
+  "agent_name": "Max",
+  "phone": "(555) 010-0199",
+  "bays": 3,
+  "slot_minutes": 30,
+  "min_notice_minutes": 60,
+  "max_days_ahead": 60,
+  "hours": {
+    "mon": ["08:00", "17:00"],
+    "tue": ["08:00", "17:00"],
+    "wed": ["08:00", "17:00"],
+    "thu": ["08:00", "17:00"],
+    "fri": ["08:00", "17:00"],
+    "sat": ["09:00", "13:00"],
+    "sun": null
+  },
+  "closed_dates": ["2026-12-25", "2027-01-01"],
+  "services": [
+    {"id": "oil_change", "name": "Oil and filter change", "minutes": 30},
+    {"id": "tire_rotation", "name": "Tire rotation and balance", "minutes": 60},
+    {"id": "inspection", "name": "Multi-point inspection", "minutes": 60},
+    {"id": "battery", "name": "Battery test and replacement", "minutes": 30},
+    {"id": "brakes", "name": "Brake service", "minutes": 120},
+    {"id": "ac_service", "name": "Air conditioning service", "minutes": 90},
+    {"id": "diagnostic", "name": "Diagnostic (warning light or unknown problem)", "minutes": 120},
+    {"id": "major_service", "name": "Scheduled major maintenance", "minutes": 240}
+  ],
+  "transportation": [
+    {
+      "id": "wait",
+      "name": "Wait at the shop",
+      "details": "Lounge with Wi-Fi, for services up to 2 hours",
+      "arrive_from": "08:00", "arrive_to": "15:00",
+      "max_service_minutes": 120
+    },
+    {
+      "id": "drop_off",
+      "name": "Drop off the vehicle",
+      "details": "Leave it with us and come back when it's ready",
+      "arrive_from": "08:00", "arrive_to": "16:30"
+    },
+    {
+      "id": "shuttle",
+      "name": "Shuttle ride",
+      "details": "We drive you home or to work within 10 miles, and bring you back by 5:00 PM",
+      "arrive_from": "08:00", "arrive_to": "10:30",
+      "days": ["mon", "tue", "wed", "thu", "fri"]
+    },
+    {
+      "id": "loaner",
+      "name": "Loaner car",
+      "details": "Bring your driver's license; 2 cars a day",
+      "arrive_from": "08:00", "arrive_to": "12:00",
+      "max_per_day": 2
+    }
+  ]
+}
